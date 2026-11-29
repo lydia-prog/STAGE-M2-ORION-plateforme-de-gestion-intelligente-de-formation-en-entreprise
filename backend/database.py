@@ -1,4 +1,3 @@
-
 import os
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
@@ -11,6 +10,10 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL",
     "mysql+pymysql://root:@localhost:3306/orion_db"
 )
+
+# Railway donne mysql:// : on le convertit pour PyMySQL
+if DATABASE_URL.startswith("mysql://"):
+    DATABASE_URL = DATABASE_URL.replace("mysql://", "mysql+pymysql://", 1)
 
 # Retirer ssl-mode, non reconnu par PyMySQL
 parts = urlsplit(DATABASE_URL)

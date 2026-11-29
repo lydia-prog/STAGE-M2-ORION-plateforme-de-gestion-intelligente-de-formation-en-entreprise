@@ -101,7 +101,7 @@ export default function Evaluations() {
       return;
     }
 
-    fetch(`http://localhost:8000/users/${user.id}/evaluations`)
+    fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/users/${user.id}/evaluations`)
       .then((res) => {
         if (!res.ok) throw new Error("Erreur lors du chargement des évaluations");
         return res.json();

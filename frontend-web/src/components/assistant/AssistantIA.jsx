@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 
-const API_URL = "http://localhost:8000";
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const CLE_UTILISATEUR = "user"; // nom de la clé dans localStorage (à changer si différent)
 
 function lireUtilisateur() {

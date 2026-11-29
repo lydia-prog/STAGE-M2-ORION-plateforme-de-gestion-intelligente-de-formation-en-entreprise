@@ -15,7 +15,7 @@ import { HrSidebar } from '../../components/RH/HrSidebar';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 
-const API_URL = 'http://localhost:8000';
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const NOTE_MAX = 20;
 const NOTE_MIN = 10; // seuil de réussite (note sur 20)
 const PAR_PAGE = 8;

@@ -45,7 +45,7 @@ export default function PasserEvaluation() {
 
   // Chargement de l'évaluation (questions et options mélangées)
   useEffect(() => {
-    fetch(`http://localhost:8000/evaluations/${id}?melanger=true`)
+    fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/evaluations/${id}?melanger=true`)
       .then((res) => {
         if (!res.ok) throw new Error("Impossible de charger l'évaluation");
         return res.json();
@@ -141,7 +141,7 @@ export default function PasserEvaluation() {
             : { id_question: Number(id_question), id_option: valeur }
         );
 
-      const res = await fetch(`http://localhost:8000/evaluations/${id}/passer`, {
+      const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/evaluations/${id}/passer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

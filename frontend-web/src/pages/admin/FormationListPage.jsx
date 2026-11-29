@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import AdminLayout from "../../components/admin/AdminLayout";
 
-const API_BASE = "http://localhost:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 // Petite photo (tableau) : image ou lettre colorée si pas de photo / image introuvable
 function Vignette({ image, titre, sizeClass = "h-10 w-10", textClass = "text-sm" }) {
