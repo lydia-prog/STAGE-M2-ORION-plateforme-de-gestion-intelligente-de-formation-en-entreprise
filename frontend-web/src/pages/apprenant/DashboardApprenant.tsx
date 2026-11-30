@@ -1,19 +1,16 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  BookOpen, Award, Sparkles, Clock, Users, ChevronRight,
-  TrendingUp, ArrowRight, GraduationCap, Calendar,
+  BookOpen, Award, TrendingUp, ArrowRight, GraduationCap, Calendar,
 } from "lucide-react";
-import FormationImage from "@/components/formations/FormationImage";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 export default function DashboardApprenant() {
   const navigate = useNavigate();
   const [inscriptions, setInscriptions] = useState([]);
   const [certifications, setCertifications] = useState([]);
   const [formations, setFormations] = useState([]);
-  const [recommandations, setRecommandations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -25,13 +22,11 @@ export default function DashboardApprenant() {
       fetch(`${API_BASE}/users/${storedUser.id}/inscriptions`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       fetch(`${API_BASE}/users/${storedUser.id}/certifications`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       fetch(`${API_BASE}/formations`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
-      fetch(`${API_BASE}/users/${storedUser.id}/recommandations`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
     ])
-      .then(([inscriptionsData, certificationsData, formationsData, recommandationsData]) => {
+      .then(([inscriptionsData, certificationsData, formationsData]) => {
         setInscriptions(inscriptionsData);
         setCertifications(certificationsData);
         setFormations(formationsData);
-        setRecommandations(Array.isArray(recommandationsData) ? recommandationsData : []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -52,18 +47,14 @@ export default function DashboardApprenant() {
     );
   }
 
-  const inscriptionsEnCours = inscriptions.filter((i) => i.statut === "en_cours");
+  const inscriptionsEnCours = inscriptions.filter((i: any) => i.statut === "en_cours");
   const formationsEnCours = inscriptionsEnCours
-    .map((i) => formations.find((f) => f.id_formation === i.id_formation))
+    .map((i: any) => formations.find((f: any) => f.id_formation === i.id_formation))
     .filter(Boolean);
 
   const nombreTerminees = certifications.length;
   const totalFormations = formationsEnCours.length + nombreTerminees;
   const pourcentageTerminees = totalFormations > 0 ? Math.round((nombreTerminees / totalFormations) * 100) : 0;
-
-  const formationsRecommandees = recommandations
-    .map((r) => formations.find((f) => f.id_formation === r.id_formation) || r)
-    .filter(Boolean);
 
   const today = new Date().toLocaleDateString("fr-FR", {
     weekday: "long", day: "numeric", month: "long",
@@ -180,7 +171,7 @@ export default function DashboardApprenant() {
                 dot="bg-blue-600"
                 label="En cours"
                 count={formationsEnCours.length}
-                detail={formationsEnCours.map((f) => f.titre).slice(0, 2).join(", ")}
+                detail={formationsEnCours.map((f: any) => f.titre).slice(0, 2).join(", ")}
               />
               <LegendRow
                 dot="bg-emerald-500"
@@ -192,95 +183,6 @@ export default function DashboardApprenant() {
                 <span className="text-sm font-bold text-slate-800">{totalFormations} formation(s)</span>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ==================== RECOMMANDATIONS ==================== */}
-      {formationsRecommandees.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-white shadow-md">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-800">Recommandées pour vous</h2>
-              <p className="text-xs text-slate-400">
-                Sélectionnées selon vos formations en cours.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {formationsRecommandees.map((formation) => {
-              const placesRestantes = (formation.places_totales ?? 0) - (formation.places_prises ?? 0);
-              const externe = formation.type === "Externe";
-              return (
-                <div
-                  key={formation.id_formation}
-                  className="group bg-white rounded-2xl border border-slate-100 shadow-sm hover:shadow-lg hover:border-slate-200 transition-all overflow-hidden flex flex-col"
-                >
-                  {/* Image */}
-                  <div className="relative aspect-video overflow-hidden bg-slate-100">
-                    <FormationImage
-                      image={formation.image}
-                      titre={formation.titre}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute top-3 left-3">
-                      <span
-                        className={`text-[11px] font-semibold px-2.5 py-1 rounded-full backdrop-blur shadow-sm ${
-                          externe
-                            ? "bg-amber-500/90 text-white"
-                            : "bg-blue-500/90 text-white"
-                        }`}
-                      >
-                        {formation.type}
-                      </span>
-                    </div>
-                    <div className="absolute top-3 right-3">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/90 text-amber-600 shadow-sm backdrop-blur">
-                        <Sparkles className="h-3 w-3" />
-                        Pour vous
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Contenu */}
-                  <div className="p-5 flex-1 flex flex-col gap-3">
-                    <h3
-                      className="font-semibold text-slate-900 leading-snug line-clamp-2 min-h-[2.5rem]"
-                      title={formation.titre}
-                    >
-                      {formation.titre}
-                    </h3>
-
-                    <div className="flex items-center gap-4 text-xs text-slate-500">
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 text-slate-400" />
-                        {formation.duree} h
-                      </span>
-                      {formation.places_totales !== undefined && (
-                        <span className="flex items-center gap-1">
-                          <Users className="h-3.5 w-3.5 text-slate-400" />
-                          {placesRestantes > 0
-                            ? `${placesRestantes} place${placesRestantes > 1 ? "s" : ""}`
-                            : "Complet"}
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      onClick={() => navigate(`/course/${formation.id_formation}`)}
-                      className="mt-auto inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-sm font-semibold hover:from-blue-700 hover:to-indigo-700 transition shadow-md"
-                    >
-                      Voir les détails
-                      <ChevronRight className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
           </div>
         </div>
       )}

@@ -10,7 +10,6 @@ import {
   Send,
   AlertTriangle,
   ListChecks,
-  Pencil,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,17 +17,17 @@ import { Button } from "@/components/ui/button";
 
 const LETTRES = ["A", "B", "C", "D", "E", "F"];
 
-// Page apprenant : passage d'une évaluation.
-// L'employé choisit d'abord le type : QCM ou Questions-réponses.
+// Page apprenant : passage d'une évaluation (QCM uniquement).
 // Une question à la fois, questions et options mélangées par le backend,
-// chronomètre (duree_minutes) lancé après le choix, envoi automatique à la fin du temps.
+// chronomètre (duree_minutes) lancé au clic sur « Commencer »,
+// envoi automatique à la fin du temps.
 export default function PasserEvaluation() {
   const { id } = useParams(); // id_evaluation
   const navigate = useNavigate();
 
   const [evaluation, setEvaluation] = useState(null);
-  const [mode, setMode] = useState(null); // null | "qcm" | "ouverte"
-  // QCM : { id_question: id_option } / Questions-réponses : { id_question: "texte" }
+  const [demarre, setDemarre] = useState(false);
+  // { id_question: id_option }
   const [reponses, setReponses] = useState({});
   const [indexCourant, setIndexCourant] = useState(0);
   const [secondesRestantes, setSecondesRestantes] = useState(null);
@@ -60,7 +59,7 @@ export default function PasserEvaluation() {
       });
   }, [id]);
 
-  // Chronomètre (démarre après le choix du type)
+  // Chronomètre (démarre au clic sur « Commencer »)
   useEffect(() => {
     if (secondesRestantes === null || resultat) return;
 
@@ -74,35 +73,20 @@ export default function PasserEvaluation() {
     return () => clearTimeout(timer);
   }, [secondesRestantes, resultat]);
 
-  const estOuverte = (q) => q.type_question === "ouverte";
-
-  const questionsDuMode = !evaluation || !mode
+  // Seules les questions QCM sont proposées (les questions ouvertes sont ignorées)
+  const questionsQcm = !evaluation
     ? []
-    : evaluation.questions.filter((q) =>
-        mode === "ouverte" ? estOuverte(q) : !estOuverte(q)
-      );
+    : evaluation.questions.filter((q) => q.type_question !== "ouverte");
 
-  const estRepondue = (q) => {
-    const v = reponsesRef.current[q.id_question];
-    if (mode === "ouverte") return typeof v === "string" && v.trim() !== "";
-    return v !== undefined;
-  };
+  const estRepondue = (q) => reponsesRef.current[q.id_question] !== undefined;
 
-  const commencer = (choix) => {
-    setMode(choix);
+  const commencer = () => {
+    setDemarre(true);
     setReponses({});
     reponsesRef.current = {};
     setIndexCourant(0);
     setError(null);
     if (evaluation.duree_minutes) setSecondesRestantes(evaluation.duree_minutes * 60);
-  };
-
-  const changerDeType = () => {
-    setMode(null);
-    setSecondesRestantes(null);
-    setReponses({});
-    reponsesRef.current = {};
-    setError(null);
   };
 
   const majReponse = (idQuestion, valeur) => {
@@ -116,10 +100,10 @@ export default function PasserEvaluation() {
 
   // force = true : envoi automatique à la fin du temps (questions sans réponse = fausses)
   const envoyer = async (force = false) => {
-    if (!evaluation || !user || !mode || dejaEnvoye.current) return;
+    if (!evaluation || !user || !demarre || dejaEnvoye.current) return;
 
     if (!force) {
-      const toutesRepondues = questionsDuMode.every((q) => estRepondue(q));
+      const toutesRepondues = questionsQcm.every((q) => estRepondue(q));
       if (!toutesRepondues) {
         setError("Merci de répondre à toutes les questions avant de valider.");
         return;
@@ -131,22 +115,19 @@ export default function PasserEvaluation() {
     setSubmitting(true);
 
     try {
-      const listeReponses = Object.entries(reponsesRef.current)
-        .filter(([, valeur]) =>
-          mode === "ouverte" ? typeof valeur === "string" && valeur.trim() !== "" : true
-        )
-        .map(([id_question, valeur]) =>
-          mode === "ouverte"
-            ? { id_question: Number(id_question), reponse_texte: valeur }
-            : { id_question: Number(id_question), id_option: valeur }
-        );
+      const listeReponses = Object.entries(reponsesRef.current).map(
+        ([id_question, valeur]) => ({
+          id_question: Number(id_question),
+          id_option: valeur,
+        })
+      );
 
       const res = await fetch(`${import.meta.env.VITE_API_URL || "http://localhost:8000"}/evaluations/${id}/passer`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           user_id: user.id,
-          mode,
+          mode: "qcm",
           reponses: listeReponses,
         }),
       });
@@ -210,11 +191,6 @@ export default function PasserEvaluation() {
               <p className="text-xs text-muted-foreground mt-2">
                 Note minimale de réussite : {evaluation.note_min_reussite}/20
               </p>
-              {mode === "ouverte" && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Vos réponses écrites ont été corrigées automatiquement.
-                </p>
-              )}
             </div>
 
             {reussi && (
@@ -233,10 +209,9 @@ export default function PasserEvaluation() {
     );
   }
 
-  // ---------------- Écran de choix : QCM ou Questions-réponses ----------------
-  if (!mode) {
-    const nbQcm = evaluation.questions.filter((q) => !estOuverte(q)).length;
-    const nbOuvertes = evaluation.questions.filter((q) => estOuverte(q)).length;
+  // ---------------- Écran de départ (QCM) ----------------
+  if (!demarre) {
+    const nbQcm = questionsQcm.length;
 
     return (
       <div className="max-w-3xl mx-auto p-4 md:p-6 space-y-6">
@@ -250,51 +225,42 @@ export default function PasserEvaluation() {
             {evaluation.duree_minutes && (
               <p className="flex items-center gap-2 text-sm text-slate-600">
                 <Clock className="h-4 w-4" />
-                Durée : {evaluation.duree_minutes} minutes (le chronomètre démarre après votre choix)
+                Durée : {evaluation.duree_minutes} minutes (le chronomètre démarre quand vous commencez)
               </p>
             )}
           </CardContent>
         </Card>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <button
-            onClick={() => commencer("qcm")}
-            disabled={nbQcm === 0}
-            className="text-left rounded-xl border-2 border-slate-200 bg-white p-6 transition hover:border-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <ListChecks className="h-8 w-8 text-blue-600 mb-3" />
-            <h2 className="text-lg font-semibold text-slate-800">QCM</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Choisissez la bonne réponse parmi plusieurs options.
-            </p>
-            <p className="text-xs text-slate-500 mt-3">{nbQcm} question(s)</p>
-          </button>
+        <button
+          onClick={commencer}
+          disabled={nbQcm === 0}
+          className="w-full text-left rounded-xl border-2 border-slate-200 bg-white p-6 transition hover:border-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <ListChecks className="h-8 w-8 text-blue-600 mb-3" />
+          <h2 className="text-lg font-semibold text-slate-800">QCM</h2>
+          <p className="text-sm text-muted-foreground mt-1">
+            Choisissez la bonne réponse parmi plusieurs options.
+          </p>
+          <p className="text-xs text-slate-500 mt-3">{nbQcm} question(s)</p>
+        </button>
 
-          <button
-            onClick={() => commencer("ouverte")}
-            disabled={nbOuvertes === 0}
-            className="text-left rounded-xl border-2 border-slate-200 bg-white p-6 transition hover:border-blue-600 hover:bg-blue-50 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <Pencil className="h-8 w-8 text-blue-600 mb-3" />
-            <h2 className="text-lg font-semibold text-slate-800">Questions-réponses</h2>
-            <p className="text-sm text-muted-foreground mt-1">
-              Répondez par écrit, avec vos propres mots.
-            </p>
-            <p className="text-xs text-slate-500 mt-3">{nbOuvertes} question(s)</p>
-          </button>
-        </div>
+        {nbQcm === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Cette évaluation ne contient aucune question QCM.
+          </p>
+        )}
       </div>
     );
   }
 
   // ---------------- Écran du questionnaire ----------------
-  const questions = questionsDuMode;
+  const questions = questionsQcm;
   if (questions.length === 0) {
     return (
       <div className="p-6 space-y-4">
-        <p>Cette évaluation ne contient aucune question de ce type.</p>
-        <Button variant="outline" onClick={changerDeType}>
-          Choisir un autre type
+        <p>Cette évaluation ne contient aucune question QCM.</p>
+        <Button variant="outline" onClick={() => navigate("/evaluations")}>
+          Retour à mes évaluations
         </Button>
       </div>
     );
@@ -316,7 +282,7 @@ export default function PasserEvaluation() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <Badge variant="outline" className="mb-2">
-                {mode === "ouverte" ? "Questions-réponses" : "QCM"}
+                QCM
               </Badge>
               <h1 className="text-xl md:text-2xl font-bold text-slate-800">{evaluation.titre}</h1>
               {evaluation.description && (
@@ -367,47 +333,37 @@ export default function PasserEvaluation() {
             <h2 className="text-lg font-semibold text-slate-800 pt-1">{question.enonce}</h2>
           </div>
 
-          {mode === "ouverte" ? (
-            <textarea
-              rows={5}
-              value={reponses[question.id_question] || ""}
-              onChange={(e) => majReponse(question.id_question, e.target.value)}
-              placeholder="Écrivez votre réponse ici..."
-              className="w-full rounded-lg border-2 border-slate-200 bg-white p-3 text-slate-800 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-300"
-            />
-          ) : (
-            <div className="space-y-3">
-              {question.options.map((option, i) => {
-                const selectionnee = reponses[question.id_question] === option.id_option;
-                return (
-                  <label
-                    key={option.id_option}
-                    className={`flex items-center gap-3 rounded-lg border-2 px-4 py-3 cursor-pointer transition focus-within:ring-2 focus-within:ring-blue-300 ${
-                      selectionnee
-                        ? "border-blue-600 bg-blue-50"
-                        : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+          <div className="space-y-3">
+            {question.options.map((option, i) => {
+              const selectionnee = reponses[question.id_question] === option.id_option;
+              return (
+                <label
+                  key={option.id_option}
+                  className={`flex items-center gap-3 rounded-lg border-2 px-4 py-3 cursor-pointer transition focus-within:ring-2 focus-within:ring-blue-300 ${
+                    selectionnee
+                      ? "border-blue-600 bg-blue-50"
+                      : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    className="sr-only"
+                    name={`question-${question.id_question}`}
+                    checked={selectionnee}
+                    onChange={() => majReponse(question.id_question, option.id_option)}
+                  />
+                  <span
+                    className={`shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-sm font-bold ${
+                      selectionnee ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
                     }`}
                   >
-                    <input
-                      type="radio"
-                      className="sr-only"
-                      name={`question-${question.id_question}`}
-                      checked={selectionnee}
-                      onChange={() => majReponse(question.id_question, option.id_option)}
-                    />
-                    <span
-                      className={`shrink-0 w-8 h-8 rounded-md flex items-center justify-center text-sm font-bold ${
-                        selectionnee ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {LETTRES[i] ?? i + 1}
-                    </span>
-                    <span className="text-slate-800">{option.texte_option}</span>
-                  </label>
-                );
-              })}
-            </div>
-          )}
+                    {LETTRES[i] ?? i + 1}
+                  </span>
+                  <span className="text-slate-800">{option.texte_option}</span>
+                </label>
+              );
+            })}
+          </div>
         </CardContent>
       </Card>
 
@@ -457,9 +413,7 @@ export default function PasserEvaluation() {
               <Button onClick={() => envoyer(false)} disabled={submitting}>
                 <Send className="h-4 w-4 mr-2" />
                 {submitting
-                  ? mode === "ouverte"
-                    ? "Correction en cours..."
-                    : "Envoi en cours..."
+                  ? "Envoi en cours..."
                   : nbRestantes > 0
                   ? `Valider (${nbRestantes} sans réponse)`
                   : "Valider mes réponses"}

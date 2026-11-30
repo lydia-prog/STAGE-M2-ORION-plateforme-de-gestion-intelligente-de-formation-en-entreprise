@@ -3,6 +3,7 @@ import {
   Award, Camera, Trash2, X, TrendingUp, BookOpen, Sparkles,
   Target, Eye, CheckCircle2, Phone, MapPin, GraduationCap,
   Pencil, Save, UserRound, Briefcase, Mail, Check, ShieldCheck, Search,
+  Download,
 } from 'lucide-react';
 import SkillCard from '../../components/courses/SkillCard';
 
@@ -28,6 +29,348 @@ const BTN_SOFT =
 
 const inputCls =
   "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400 transition-all duration-200";
+
+/* =====================================================================
+   TÉLÉCHARGEMENT DE LA CARTE (image PNG dessinée avec un canvas)
+   ===================================================================== */
+
+const FONT = '"Segoe UI", Inter, Arial, sans-serif';
+
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function wrapText(ctx, text, maxWidth, maxLines) {
+  const paragraphs = String(text).split("\n");
+  const lines = [];
+  for (const p of paragraphs) {
+    const words = p.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push("");
+      continue;
+    }
+    let line = "";
+    for (const w of words) {
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = w;
+      } else {
+        line = test;
+      }
+    }
+    lines.push(line);
+  }
+  if (lines.length > maxLines) {
+    const cut = lines.slice(0, maxLines);
+    let last = cut[maxLines - 1];
+    while (last.length > 0 && ctx.measureText(last + "…").width > maxWidth) {
+      last = last.slice(0, -1);
+    }
+    cut[maxLines - 1] = last + "…";
+    return cut;
+  }
+  return lines;
+}
+
+function tronquer(ctx, text, maxWidth) {
+  let t = String(text);
+  if (ctx.measureText(t).width <= maxWidth) return t;
+  while (t.length > 0 && ctx.measureText(t + "…").width > maxWidth) {
+    t = t.slice(0, -1);
+  }
+  return t + "…";
+}
+
+function chargerImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+// Dessine la carte et retourne la hauteur totale utilisée
+function dessinerCarte(ctx, W, user, img, initiale, nbCompetences) {
+  const PAD = 60;
+  const NIV = {
+    "Débutant": { bg: "#fef3c7", fg: "#b45309", bd: "#fde68a" },
+    "Intermédiaire": { bg: "#dbeafe", fg: "#1d4ed8", bd: "#bfdbfe" },
+    "Avancé": { bg: "#d1fae5", fg: "#047857", bd: "#a7f3d0" },
+  };
+
+  ctx.save();
+  rrect(ctx, 0, 0, W, ctx.canvas.height, 48);
+  ctx.clip();
+
+  // Fond blanc
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, W, ctx.canvas.height);
+
+  // ----- En-tête -----
+  const HEAD = 250;
+  const g = ctx.createLinearGradient(0, 0, W, HEAD);
+  g.addColorStop(0, "#4f46e5");
+  g.addColorStop(0.5, "#7c3aed");
+  g.addColorStop(1, "#7e22ce");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, W, HEAD);
+
+  ctx.fillStyle = "rgba(255,255,255,0.15)";
+  for (let x = 12; x < W; x += 24) {
+    for (let y = 12; y < HEAD; y += 24) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Badge « Profil vérifié »
+  ctx.font = `bold 20px ${FONT}`;
+  const badgeTxt = "PROFIL VÉRIFIÉ";
+  const badgeW = ctx.measureText(badgeTxt).width + 44;
+  rrect(ctx, 36, 36, badgeW, 44, 22);
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#ffffff";
+  ctx.textBaseline = "middle";
+  ctx.fillText(badgeTxt, 58, 59);
+  ctx.textBaseline = "alphabetic";
+
+  // ----- Avatar -----
+  const AV = 210;
+  const avX = PAD;
+  const avY = HEAD - 70;
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.25)";
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
+  rrect(ctx, avX, avY, AV, AV, 40);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  rrect(ctx, avX + 8, avY + 8, AV - 16, AV - 16, 32);
+  ctx.clip();
+  if (img) {
+    ctx.drawImage(img, avX + 8, avY + 8, AV - 16, AV - 16);
+  } else {
+    const ag = ctx.createLinearGradient(avX, avY, avX + AV, avY + AV);
+    ag.addColorStop(0, "#6366f1");
+    ag.addColorStop(1, "#7c3aed");
+    ctx.fillStyle = ag;
+    ctx.fillRect(avX + 8, avY + 8, AV - 16, AV - 16);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `bold 110px ${FONT}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(initiale, avX + AV / 2, avY + AV / 2 + 6);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+  }
+  ctx.restore();
+
+  // Pastille « compétences »
+  const compTxt = `${nbCompetences} compétence${nbCompetences > 1 ? "s" : ""}`;
+  ctx.font = `bold 24px ${FONT}`;
+  const compW = ctx.measureText(compTxt).width + 60;
+  const compX = W - PAD - compW;
+  const compY = avY + AV - 56;
+  rrect(ctx, compX, compY, compW, 56, 28);
+  ctx.fillStyle = "#eef2ff";
+  ctx.fill();
+  ctx.strokeStyle = "#c7d2fe";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = "#4338ca";
+  ctx.textBaseline = "middle";
+  ctx.fillText(compTxt, compX + 30, compY + 29);
+  ctx.textBaseline = "alphabetic";
+
+  // ----- Nom -----
+  let y = avY + AV + 70;
+  ctx.font = `bold 54px ${FONT}`;
+  ctx.fillStyle = "#0f172a";
+  const lignesNom = wrapText(ctx, user.nom || "", W - 2 * PAD, 2);
+  lignesNom.forEach((l, i) => ctx.fillText(l, PAD, y + i * 62));
+  y += (lignesNom.length - 1) * 62;
+
+  // ----- Pastilles (rôle, service, niveau) -----
+  const pills = [];
+  if (user.role) {
+    pills.push({
+      txt: user.role.charAt(0).toUpperCase() + user.role.slice(1),
+      bg: "#4f46e5", fg: "#ffffff", bd: "#4f46e5",
+    });
+  }
+  if (user.service) {
+    pills.push({ txt: user.service, bg: "#f5f3ff", fg: "#6d28d9", bd: "#ddd6fe" });
+  }
+  if (user.niveau) {
+    const s = NIV[user.niveau] || { bg: "#f1f5f9", fg: "#334155", bd: "#e2e8f0" };
+    pills.push({ txt: user.niveau, bg: s.bg, fg: s.fg, bd: s.bd });
+  }
+
+  let px = PAD;
+  let py = y + 30;
+  ctx.font = `bold 22px ${FONT}`;
+  pills.forEach((p) => {
+    const w = ctx.measureText(p.txt).width + 44;
+    if (px + w > W - PAD && px > PAD) {
+      px = PAD;
+      py += 58;
+    }
+    rrect(ctx, px, py, w, 46, 23);
+    ctx.fillStyle = p.bg;
+    ctx.fill();
+    ctx.strokeStyle = p.bd;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = p.fg;
+    ctx.textBaseline = "middle";
+    ctx.fillText(p.txt, px + 22, py + 24);
+    ctx.textBaseline = "alphabetic";
+    px += w + 12;
+  });
+  y = pills.length > 0 ? py + 46 : y;
+
+  // ----- Titre de section -----
+  const titre = (txt, ty) => {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = `bold 20px ${FONT}`;
+    ctx.fillText(txt.toUpperCase(), PAD, ty);
+  };
+
+  // ----- Coordonnées -----
+  const titreY = y + 70;
+  titre("Coordonnées", titreY);
+  const boxTop = titreY + 20;
+  const ROW = 92;
+  const boxW = W - 2 * PAD;
+  rrect(ctx, PAD, boxTop, boxW, ROW * 3, 28);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  const lignes = [
+    ["E-mail", user.email],
+    ["Téléphone", user.telephone],
+    ["Ville", user.ville],
+  ];
+  lignes.forEach(([label, valeur], i) => {
+    const rowTop = boxTop + i * ROW;
+    if (i > 0) {
+      ctx.strokeStyle = "#f1f5f9";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(PAD + 2, rowTop);
+      ctx.lineTo(PAD + boxW - 2, rowTop);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = `20px ${FONT}`;
+    ctx.fillText(label, PAD + 30, rowTop + 36);
+    ctx.font = `600 28px ${FONT}`;
+    ctx.fillStyle = valeur ? "#1e293b" : "#cbd5e1";
+    ctx.fillText(tronquer(ctx, valeur || "Non renseigné", boxW - 60), PAD + 30, rowTop + 72);
+  });
+
+  // ----- À propos -----
+  const titre2Y = boxTop + ROW * 3 + 60;
+  titre("À propos", titre2Y);
+  const bioTop = titre2Y + 20;
+  let lignesBio;
+  if (user.bio) {
+    ctx.font = `26px ${FONT}`;
+    lignesBio = wrapText(ctx, user.bio, boxW - 56, 6);
+  } else {
+    lignesBio = ["Aucune bio renseignée pour le moment."];
+  }
+  const bioH = lignesBio.length * 38 + 40;
+  rrect(ctx, PAD, bioTop, boxW, bioH, 28);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fill();
+  ctx.strokeStyle = "#e2e8f0";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = user.bio ? "#334155" : "#94a3b8";
+  ctx.font = user.bio ? `26px ${FONT}` : `italic 26px ${FONT}`;
+  lignesBio.forEach((l, i) => ctx.fillText(l, PAD + 28, bioTop + 40 + i * 38));
+
+  // ----- Pied de carte -----
+  const footY = bioTop + bioH + 56;
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = `20px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.fillText(
+    `ID : ${String(user.id || "").slice(0, 8) || "—"} • Carte générée automatiquement`,
+    W / 2,
+    footY
+  );
+  ctx.textAlign = "left";
+
+  ctx.restore();
+  return footY + 44;
+}
+
+async function telechargerCarte(user, photo, initiale, nbCompetences) {
+  const W = 900;
+
+  let img = null;
+  if (photo) {
+    try {
+      img = await chargerImage(photo);
+    } catch {
+      img = null;
+    }
+  }
+
+  // 1er passage : mesurer la hauteur nécessaire
+  const mesure = document.createElement("canvas");
+  mesure.width = W;
+  mesure.height = 3000;
+  const H = dessinerCarte(mesure.getContext("2d"), W, user, img, initiale, nbCompetences);
+
+  // 2e passage : dessin final
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  dessinerCarte(canvas.getContext("2d"), W, user, img, initiale, nbCompetences);
+
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("Création de l'image impossible");
+
+  const nomFichier = (user.nom || "profil")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .toLowerCase();
+
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `carte-${nomFichier || "profil"}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/* ===================================================================== */
 
 export default function ProfileCompetences() {
   const [competences, setCompetences] = useState([]);
@@ -70,7 +413,7 @@ export default function ProfileCompetences() {
       setInfo({ ...INFO_VIDE, telephone: storedUser.telephone || "" });
     }
 
-    fetch(`http://127.0.0.1:8000/users/${storedUser.id}/certifications`)
+    fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/users/${storedUser.id}/certifications`)
       .then((res) => {
         if (!res.ok) throw new Error("Erreur lors du chargement des compétences");
         return res.json();
@@ -800,6 +1143,7 @@ export default function ProfileCompetences() {
 /** Carte professionnelle (fenêtre au-dessus de la page) */
 function ProfileCard({ user, photo, initiale, nbCompetences, onClose, onEdit }) {
   const [copied, setCopied] = useState(false);
+  const [downloading, setDownloading] = useState(false);
 
   const copyEmail = async () => {
     try {
@@ -808,6 +1152,18 @@ function ProfileCard({ user, photo, initiale, nbCompetences, onClose, onEdit }) 
       setTimeout(() => setCopied(false), 2000);
     } catch {
       /* silencieux */
+    }
+  };
+
+  const download = async () => {
+    setDownloading(true);
+    try {
+      await telechargerCarte(user, photo, initiale, nbCompetences);
+    } catch (err) {
+      console.error(err);
+      alert("Impossible de télécharger la carte.");
+    } finally {
+      setDownloading(false);
     }
   };
 
@@ -994,6 +1350,15 @@ function ProfileCard({ user, photo, initiale, nbCompetences, onClose, onEdit }) 
 
         {/* ============ FOOTER / ACTIONS ============ */}
         <div className="p-6 pt-5 space-y-2">
+          <button
+            onClick={download}
+            disabled={downloading}
+            className="w-full inline-flex items-center justify-center gap-1.5 text-sm font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200/70 active:scale-[0.97] rounded-full py-2.5 transition-all duration-200 disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300"
+          >
+            <Download className="h-4 w-4" />
+            {downloading ? "Préparation..." : "Télécharger ma carte"}
+          </button>
+
           <div className="flex items-center gap-2">
             <button
               onClick={onEdit}
