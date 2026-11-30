@@ -37,12 +37,16 @@ models.Base.metadata.create_all(bind=engine)
 app = FastAPI(title="SmartTrain - Gestion intelligente de formation")
 
 # --- CONFIGURATION CORS POUR REACT ---
+origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+extra = os.getenv("CORS_ORIGINS", "")
+origins += [o.strip().rstrip("/") for o in extra.split(",") if o.strip()]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
