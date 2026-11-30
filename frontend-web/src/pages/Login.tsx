@@ -114,7 +114,7 @@ export default function Login() {
 
     try {
       if (isRegistering) {
-        const response = await fetch("/api/register", {
+        const response = await fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/register`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ nom: name, email, password, role }),
@@ -126,7 +126,7 @@ export default function Login() {
         navigate("/verification", { state: { email } });
         return;
       } else {
-        const response = await fetch("/api/login", {
+        const response = await fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ email, password }),

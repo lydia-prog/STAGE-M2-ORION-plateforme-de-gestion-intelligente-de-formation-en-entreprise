@@ -23,7 +23,7 @@ export default function ForgotPassword() {
     setError("");
     setSubmitting(true);
     try {
-      const response = await fetch("/api/forgot-password", {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/forgot-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
@@ -56,7 +56,7 @@ export default function ForgotPassword() {
 
     setSubmitting(true);
     try {
-      const response = await fetch("/api/reset-password", {
+      const response = await fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/reset-password`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, code, new_password: newPassword }),
