@@ -11,13 +11,11 @@ from dotenv import load_dotenv
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
-# --- Envoi par l'API Brevo (HTTPS) : fonctionne sur Railway ---
-BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
-MAIL_SENDER = os.getenv("MAIL_SENDER", "").strip()
-MAIL_SENDER_NAME = os.getenv("MAIL_SENDER_NAME", "SmartTrain").strip()
-BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+# --- Relais Google Apps Script (HTTPS) : fonctionne sur Railway ---
+RELAY_URL = os.getenv("MAIL_RELAY_URL", "").strip()
+RELAY_TOKEN = os.getenv("MAIL_RELAY_TOKEN", "").strip()
 
-# --- Envoi par Gmail SMTP (utilisé seulement en local, sans clé Brevo) ---
+# --- Gmail SMTP (utilisé seulement en local, sans relais) ---
 SMTP_USER = os.getenv("MAIL_USER", "").strip()
 SMTP_PASSWORD = os.getenv("MAIL_PASSWORD", "").replace(" ", "")
 SMTP_SERVER = "smtp.gmail.com"
@@ -29,51 +27,45 @@ def generer_code() -> str:
     return f"{secrets.randbelow(1000000):06d}"
 
 
-def _envoyer_brevo(destinataire: str, objet: str, corps: str):
-    """Envoie un e-mail texte par l'API HTTPS de Brevo."""
-
-    expediteur = MAIL_SENDER or SMTP_USER
-    if not expediteur:
-        raise ValueError(
-            "Expéditeur manquant : définissez MAIL_SENDER "
-            "(adresse validée dans Brevo)."
-        )
+def _envoyer_relais(destinataire: str, objet: str, corps: str):
+    """Envoie un e-mail texte via le relais Google Apps Script (HTTPS)."""
 
     try:
         reponse = requests.post(
-            BREVO_URL,
-            headers={
-                "api-key": BREVO_API_KEY,
-                "accept": "application/json",
-                "content-type": "application/json",
-            },
+            RELAY_URL,
             json={
-                "sender": {"name": MAIL_SENDER_NAME, "email": expediteur},
-                "to": [{"email": destinataire}],
+                "token": RELAY_TOKEN,
+                "to": destinataire,
                 "subject": objet,
-                "textContent": corps,
+                "body": corps,
             },
-            timeout=30,
+            timeout=60,
         )
     except requests.RequestException as e:
-        print(f"[E-mail] Erreur réseau Brevo : {e}")
+        print(f"[E-mail] Erreur réseau du relais : {e}")
         raise
 
-    if reponse.status_code >= 400:
-        print(f"[E-mail] Brevo a refusé l'envoi (code {reponse.status_code}) : {reponse.text}")
-        raise RuntimeError(f"Brevo a refusé l'envoi (code {reponse.status_code})")
+    try:
+        resultat = reponse.json()
+    except ValueError:
+        print(f"[E-mail] Réponse inattendue du relais (code {reponse.status_code})")
+        raise RuntimeError("Réponse inattendue du relais d'e-mails")
 
-    print(f"[E-mail] « {objet} » envoyé avec succès à {destinataire} (Brevo)")
+    if not resultat.get("ok"):
+        print(f"[E-mail] Le relais a refusé l'envoi : {resultat.get('erreur')}")
+        raise RuntimeError("Le relais d'e-mails a refusé l'envoi")
+
+    print(f"[E-mail] « {objet} » envoyé avec succès à {destinataire} (relais)")
     return True
 
 
 def _envoyer_gmail(destinataire: str, objet: str, corps: str):
-    """Envoie un e-mail texte par Gmail (SMTP)."""
+    """Envoie un e-mail texte par Gmail (SMTP), pour le développement local."""
 
     if not SMTP_USER or not SMTP_PASSWORD:
         raise ValueError(
-            "Configuration e-mail manquante : définissez BREVO_API_KEY "
-            "(en ligne) ou MAIL_USER et MAIL_PASSWORD (en local)."
+            "Configuration e-mail manquante : définissez MAIL_RELAY_URL et "
+            "MAIL_RELAY_TOKEN (en ligne) ou MAIL_USER et MAIL_PASSWORD (en local)."
         )
 
     msg = MIMEText(corps, "plain", "utf-8")
@@ -109,14 +101,14 @@ def _envoyer_gmail(destinataire: str, objet: str, corps: str):
 def envoyer_email(destinataire: str, objet: str, corps: str):
     """Envoie un e-mail texte (fonction de base utilisée par tous les e-mails).
 
-    Utilise l'API Brevo si BREVO_API_KEY est défini, sinon Gmail (SMTP).
+    Utilise le relais HTTPS si MAIL_RELAY_URL est défini, sinon Gmail (SMTP).
     """
 
     if not destinataire:
         raise ValueError("Adresse e-mail du destinataire manquante.")
 
-    if BREVO_API_KEY:
-        return _envoyer_brevo(destinataire, objet, corps)
+    if RELAY_URL and RELAY_TOKEN:
+        return _envoyer_relais(destinataire, objet, corps)
     return _envoyer_gmail(destinataire, objet, corps)
 
 
