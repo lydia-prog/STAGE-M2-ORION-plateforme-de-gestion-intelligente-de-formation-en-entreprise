@@ -5,7 +5,7 @@ import autoTable from 'jspdf-autotable';
 import { HrSidebar } from '../../components/RH/HrSidebar';
 import { ComplianceChart } from '../../components/RH/ComplianceChart';
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 interface StatFormation {
   id_formation: number;

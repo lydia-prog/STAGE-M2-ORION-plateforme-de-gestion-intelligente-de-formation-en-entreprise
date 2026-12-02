@@ -6,7 +6,7 @@ import { HrSidebar } from '../../components/RH/HrSidebar';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 interface UserInfo {
   id: number;
