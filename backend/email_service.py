@@ -112,13 +112,38 @@ def envoyer_email(destinataire: str, objet: str, corps: str):
     return _envoyer_gmail(destinataire, objet, corps)
 
 
+# Copie de l'e-mail dans la boîte mail de l'application
+def _archiver(destinataire: str, objet: str, corps: str):
+    """Garde une copie de l'e-mail dans la table email_envoye.
+    Ne fait jamais échouer l'envoi : en cas d'erreur, elle est seulement affichée."""
+
+    gen = None
+    try:
+        from database import get_db
+        import models
+
+        gen = get_db()
+        db = next(gen)
+        db.add(models.EmailEnvoye(
+            destinataire=(destinataire or "").strip().lower(),
+            objet=objet,
+            contenu=corps,
+        ))
+        db.commit()
+    except Exception as e:
+        print(f"[Boîte mail] copie non enregistrée : {e}")
+    finally:
+        if gen is not None:
+            gen.close()
+
+
 def envoyer_code(
     destinataire: str,
     code: str,
     objet: str = "Code de vérification - SmartTrain",
     intro: str = "Votre code de vérification SmartTrain est"
 ):
-    """Envoie un code de vérification par e-mail."""
+    """Envoie un code de vérification par e-mail (jamais copié dans la boîte mail)."""
 
     corps = (
         f"Bonjour,\n\n"
@@ -135,6 +160,7 @@ def envoyer_code(
 def envoyer_demande_recue(destinataire: str, nom: str, formation: str):
     """Confirme à l'employé que sa demande d'inscription a bien été reçue."""
 
+    objet = "Demande d'inscription reçue - SmartTrain"
     corps = (
         f"Bonjour {nom},\n\n"
         f"Nous avons bien reçu votre demande d'inscription à la formation "
@@ -144,16 +170,14 @@ def envoyer_demande_recue(destinataire: str, nom: str, formation: str):
         f"Cordialement,\n"
         f"L'équipe SmartTrain\n"
     )
-    return envoyer_email(
-        destinataire,
-        "Demande d'inscription reçue - SmartTrain",
-        corps,
-    )
+    _archiver(destinataire, objet, corps)
+    return envoyer_email(destinataire, objet, corps)
 
 
 def envoyer_inscription_validee(destinataire: str, nom: str, formation: str):
     """Prévient l'employé que son inscription a été validée."""
 
+    objet = "Inscription validée - SmartTrain"
     corps = (
         f"Bonjour {nom},\n\n"
         f"Bonne nouvelle : votre inscription à la formation "
@@ -162,16 +186,14 @@ def envoyer_inscription_validee(destinataire: str, nom: str, formation: str):
         f"Cordialement,\n"
         f"L'équipe SmartTrain\n"
     )
-    return envoyer_email(
-        destinataire,
-        "Inscription validée - SmartTrain",
-        corps,
-    )
+    _archiver(destinataire, objet, corps)
+    return envoyer_email(destinataire, objet, corps)
 
 
 def envoyer_inscription_refusee(destinataire: str, nom: str, formation: str):
     """Prévient l'employé que son inscription a été refusée."""
 
+    objet = "Inscription refusée - SmartTrain"
     corps = (
         f"Bonjour {nom},\n\n"
         f"Votre demande d'inscription à la formation « {formation} » "
@@ -182,8 +204,23 @@ def envoyer_inscription_refusee(destinataire: str, nom: str, formation: str):
         f"Cordialement,\n"
         f"L'équipe SmartTrain\n"
     )
-    return envoyer_email(
-        destinataire,
-        "Inscription refusée - SmartTrain",
-        corps,
+    _archiver(destinataire, objet, corps)
+    return envoyer_email(destinataire, objet, corps)
+
+
+# ---------- NOUVEAU : e-mail pour le responsable RH ----------
+
+def envoyer_nouvelle_demande_rh(destinataire: str, nom_rh: str, apprenant: str, formation: str):
+    """Prévient le responsable RH qu'une demande d'inscription attend sa décision."""
+
+    objet = "Nouvelle demande d'inscription à valider - SmartTrain"
+    corps = (
+        f"Bonjour {nom_rh},\n\n"
+        f"{apprenant} a demandé à s'inscrire à la formation « {formation} ».\n\n"
+        f"Cette demande attend votre décision. Vous pouvez la valider ou la "
+        f"refuser depuis la page « Affectations » de votre espace SmartTrain.\n\n"
+        f"Cordialement,\n"
+        f"L'équipe SmartTrain\n"
     )
+    _archiver(destinataire, objet, corps)
+    return envoyer_email(destinataire, objet, corps)

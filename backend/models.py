@@ -1,5 +1,5 @@
 from datetime import date
-from sqlalchemy import Column, Integer, String, JSON, DateTime, ForeignKey, Date, text
+from sqlalchemy import Column, Integer, String, Text, JSON, DateTime, ForeignKey, Date, text, inspect
 from database import Base
 
 
@@ -47,6 +47,8 @@ class Formation(Base):
     places_prises = Column(Integer, nullable=False, default=0)
     manager_id = Column(Integer, nullable=True)
     image = Column(String(255), nullable=True)
+    # Service concerné (BTP, Services numériques, Achats et ventes, ou "Tous")
+    service = Column(String(50), nullable=False, default="Tous")
     date_creation = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
 
 
@@ -147,3 +149,101 @@ class Notification(Base):
     lien = Column(String(255), nullable=True)
     lu = Column(Integer, nullable=False, default=0)
     date_creation = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
+# Copie des e-mails envoyés (boîte mail de l'application)
+class EmailEnvoye(Base):
+    __tablename__ = "email_envoye"
+
+    id_email = Column(Integer, primary_key=True, index=True, autoincrement=True)
+    destinataire = Column(String(150), index=True, nullable=False)
+    objet = Column(String(255), nullable=False)
+    contenu = Column(Text, nullable=False)
+    lu = Column(Integer, nullable=False, default=0)
+    date_creation = Column(DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP"))
+
+
+# =====================================================================
+# MIGRATION AUTOMATIQUE (base déjà existante, par exemple en ligne)
+# create_all() crée les tables manquantes mais ne modifie jamais une table
+# existante : on ajoute ici les colonnes qui manquent.
+# Cette fonction ne fait rien si tout est déjà à jour (ex : base locale).
+# =====================================================================
+
+COLONNES_USERS = {
+    "service": "VARCHAR(50) NULL",
+    "telephone": "VARCHAR(20) NULL",
+    "ville": "VARCHAR(100) NULL",
+    "niveau": "VARCHAR(30) NULL",
+    "bio": "VARCHAR(300) NULL",
+}
+
+# Service de chaque formation (les formations communes restent à "Tous")
+SERVICES_PAR_FORMATION = {
+    "BTP": [
+        "Sécurité sur les chantiers",
+        "Lecture de plans de bâtiment",
+        "Conduite et suivi de chantier",
+        "Maintenance routière",
+        "Métré et estimation des coûts BTP",
+        "Normes techniques et environnementales du BTP",
+    ],
+    "Services numériques": [
+        "Développement web avec React",
+        "Développement d'applications mobiles",
+        "Cyber Sécurité",
+        "Bases de données MySQL",
+        "Transformation numérique des entreprises",
+        "API et backend avec FastAPI",
+    ],
+    "Achats et ventes": [
+        "Techniques de vente",
+        "Gestion des stocks et approvisionnement",
+        "Relation client et service après-vente",
+        "Négociation avec les fournisseurs",
+        "Comptabilité commerciale de base",
+        "Logistique et livraison de matériels",
+    ],
+}
+
+
+def migrer_colonnes():
+    """Ajoute les colonnes manquantes. Ne fait jamais planter le démarrage."""
+    try:
+        from database import engine
+
+        inspecteur = inspect(engine)
+        tables = inspecteur.get_table_names()
+
+        with engine.begin() as conn:
+            # --- Table users : colonnes du profil ---
+            if "users" in tables:
+                existantes = {c["name"] for c in inspecteur.get_columns("users")}
+                for nom, definition in COLONNES_USERS.items():
+                    if nom not in existantes:
+                        conn.execute(text(f"ALTER TABLE users ADD COLUMN {nom} {definition}"))
+                        print(f"[Migration] colonne users.{nom} ajoutée")
+
+            # --- Table formation : service de la formation ---
+            if "formation" in tables:
+                existantes = {c["name"] for c in inspecteur.get_columns("formation")}
+                if "service" not in existantes:
+                    conn.execute(text(
+                        "ALTER TABLE formation ADD COLUMN service VARCHAR(50) NOT NULL DEFAULT 'Tous'"
+                    ))
+                    print("[Migration] colonne formation.service ajoutée")
+
+                    total = 0
+                    for service, titres in SERVICES_PAR_FORMATION.items():
+                        for titre in titres:
+                            r = conn.execute(
+                                text("UPDATE formation SET service = :s WHERE titre = :t"),
+                                {"s": service, "t": titre},
+                            )
+                            total += r.rowcount or 0
+                    print(f"[Migration] service affecté à {total} formation(s)")
+    except Exception as e:
+        print(f"[Migration] ignorée : {e}")
+
+
+migrer_colonnes()

@@ -96,6 +96,8 @@ class FormationResponse(FormationBase):
     id_formation: int
     places_prises: int
     image: Optional[str] = None
+    # Service concerné par la formation
+    service: Optional[str] = "Tous"
     date_creation: datetime
 
     class Config:
@@ -276,6 +278,20 @@ class NotificationResponse(BaseModel):
     destinataire_user_id: Optional[int] = None
     message: str
     lien: Optional[str] = None
+    lu: int
+    date_creation: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# --- BOITE MAIL (copies des e-mails envoyés) ---
+
+class EmailResponse(BaseModel):
+    id_email: int
+    destinataire: str
+    objet: str
+    contenu: str
     lu: int
     date_creation: datetime
 

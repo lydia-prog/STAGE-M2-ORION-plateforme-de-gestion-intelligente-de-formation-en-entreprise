@@ -11,6 +11,7 @@ from datetime import date, datetime, timedelta
 from fastapi import FastAPI, Depends, HTTPException, status, UploadFile, File, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from sqlalchemy import func  # NOUVEAU (RH)
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 import bcrypt
@@ -29,6 +30,7 @@ from email_service import (
     envoyer_demande_recue,
     envoyer_inscription_validee,
     envoyer_inscription_refusee,
+    envoyer_nouvelle_demande_rh,  # NOUVEAU (RH)
 )
 from assistant import repondre_assistant
 
@@ -561,6 +563,19 @@ def inscrire_formation(
             formation.titre,
         )
 
+    # --- NOUVEAU (RH) : e-mail pour chaque responsable RH (demande à traiter) ---
+    responsables = db.query(models.User).filter(func.lower(models.User.role) == "rh").all()
+    for rh in responsables:
+        if rh.email:
+            background_tasks.add_task(
+                envoyer_email_securise,
+                envoyer_nouvelle_demande_rh,
+                rh.email,
+                rh.nom,
+                employe.nom,
+                formation.titre,
+            )
+
     return new_inscription
 
 
@@ -718,13 +733,30 @@ def get_questions_par_defaut(id_formation: int, db: Session = Depends(get_db)):
         return questions_par_defaut(texte)
 
 
-# --- 6ter. ROUTE APPRENANT : RECOMMANDATION DE FORMATIONS (ML) ---
+# --- 6ter. ROUTES APPRENANT : FORMATIONS SELON LE SERVICE + RECOMMANDATION ---
 
+# Formations actives du service de l'apprenant + celles marquées "Tous".
+# Si l'apprenant n'a pas encore choisi son service, il ne voit que les formations "Tous".
+def formations_du_service(db: Session, user):
+    query = db.query(models.Formation).filter(models.Formation.statut == "Active")
+    services = ["Tous"]
+    if user and user.service:
+        services.append(user.service)
+    return query.filter(models.Formation.service.in_(services)).all()
+
+
+# Catalogue de l'apprenant (utilisé par CourseCatalog)
+@app.get("/users/{user_id}/catalogue", response_model=list[schemas.FormationResponse])
+def get_catalogue_user(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    return formations_du_service(db, user)
+
+
+# La recommandation se base sur le service de l'apprenant
 @app.get("/users/{user_id}/recommandations")
 def get_recommandations(user_id: int, db: Session = Depends(get_db)):
-    formations = db.query(models.Formation).filter(
-        models.Formation.statut == "Active"
-    ).all()
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    formations = formations_du_service(db, user)
 
     inscriptions = db.query(models.InscriptionFormation.id_formation).filter(
         models.InscriptionFormation.user_id == user_id
@@ -1259,6 +1291,48 @@ def marquer_toutes_lues(role: str = None, user_id: int = None, db: Session = Dep
     query.update({"lu": 1})
     db.commit()
     return {"message": "Notifications marquées comme lues."}
+
+
+# --- 9bis. ROUTES BOÎTE MAIL (copies des e-mails envoyés : apprenant et RH) ---
+
+@app.get("/users/{user_id}/emails", response_model=list[schemas.EmailResponse])
+def get_emails_user(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    return (
+        db.query(models.EmailEnvoye)
+        .filter(models.EmailEnvoye.destinataire == (user.email or "").strip().lower())
+        .order_by(models.EmailEnvoye.id_email.desc())
+        .all()
+    )
+
+
+@app.get("/users/{user_id}/emails/non-lus/count")
+def count_emails_non_lus(user_id: int, db: Session = Depends(get_db)):
+    user = db.query(models.User).filter(models.User.id == user_id).first()
+    if not user:
+        raise HTTPException(status_code=404, detail="Utilisateur introuvable.")
+    nb = (
+        db.query(models.EmailEnvoye)
+        .filter(
+            models.EmailEnvoye.destinataire == (user.email or "").strip().lower(),
+            models.EmailEnvoye.lu == 0,
+        )
+        .count()
+    )
+    return {"count": nb}
+
+
+@app.put("/emails/{id_email}/lire", response_model=schemas.EmailResponse)
+def marquer_email_lu(id_email: int, db: Session = Depends(get_db)):
+    email = db.query(models.EmailEnvoye).filter(models.EmailEnvoye.id_email == id_email).first()
+    if not email:
+        raise HTTPException(status_code=404, detail="E-mail introuvable.")
+    email.lu = 1
+    db.commit()
+    db.refresh(email)
+    return email
 
 
 # --- 10. ROUTE RH : STATISTIQUES ET RAPPORTS ---

@@ -11,6 +11,17 @@ const NIVEAUX = ["Débutant", "Intermédiaire", "Avancé"];
 const SERVICES = ["BTP", "Services numériques", "Achats et ventes"];
 const INFO_VIDE = { telephone: "", ville: "", niveau: "", service: "", bio: "" };
 
+// NOUVEAU : adresse du backend + conversion d'un utilisateur en infos du profil
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
+
+const depuisUtilisateur = (u) => ({
+  telephone: u?.telephone || "",
+  ville: u?.ville || "",
+  niveau: u?.niveau || "",
+  service: u?.service || "",
+  bio: u?.bio || "",
+});
+
 const NIVEAU_STYLE = {
   "Débutant": "bg-amber-100 text-amber-700 border-amber-200",
   "Intermédiaire": "bg-blue-100 text-blue-700 border-blue-200",
@@ -389,6 +400,8 @@ export default function ProfileCompetences() {
   const [draft, setDraft] = useState(INFO_VIDE);
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState(false);
+  // NOUVEAU : enregistrement en cours (évite les doubles clics)
+  const [saving, setSaving] = useState(false);
 
   const [storedUser] = useState(() => {
     try {
@@ -406,14 +419,20 @@ export default function ProfileCompetences() {
     }
     setPhoto(localStorage.getItem(`photo_${storedUser.id}`));
 
-    try {
-      const savedInfo = JSON.parse(localStorage.getItem(`profil_${storedUser.id}`) || "null");
-      setInfo({ ...INFO_VIDE, telephone: storedUser.telephone || "", ...savedInfo });
-    } catch {
-      setInfo({ ...INFO_VIDE, telephone: storedUser.telephone || "" });
-    }
+    // MODIFIÉ : on affiche d'abord les infos gardées à la connexion,
+    // puis on les remplace par celles de la base de données
+    setInfo(depuisUtilisateur(storedUser));
 
-    fetch(`${import.meta.env.VITE_API_URL || "http://127.0.0.1:8000"}/users/${storedUser.id}/certifications`)
+    fetch(`${API_BASE}/users/${storedUser.id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((u) => {
+        if (!u) return;
+        setInfo(depuisUtilisateur(u));
+        localStorage.setItem("user", JSON.stringify({ ...storedUser, ...u }));
+      })
+      .catch((err) => console.error(err));
+
+    fetch(`${API_BASE}/users/${storedUser.id}/certifications`)
       .then((res) => {
         if (!res.ok) throw new Error("Erreur lors du chargement des compétences");
         return res.json();
@@ -512,7 +531,8 @@ export default function ProfileCompetences() {
     setFormError("");
   };
 
-  const saveInfo = () => {
+  // MODIFIÉ : l'enregistrement passe maintenant par le backend (base de données)
+  const saveInfo = async () => {
     const tel = draft.telephone.trim();
     if (tel && !/^[0-9+\s().-]{6,20}$/.test(tel)) {
       setFormError("Numéro de téléphone invalide.");
@@ -525,15 +545,36 @@ export default function ProfileCompetences() {
       service: draft.service,
       bio: draft.bio.trim(),
     };
+
+    setSaving(true);
+    setFormError("");
     try {
-      localStorage.setItem(`profil_${storedUser.id}`, JSON.stringify(clean));
-      setInfo(clean);
+      const res = await fetch(`${API_BASE}/users/${storedUser.id}/profil`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(clean),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        setFormError(
+          typeof data.detail === "string"
+            ? data.detail
+            : "Impossible d'enregistrer les informations."
+        );
+        return;
+      }
+
+      // On garde l'utilisateur à jour dans le navigateur (catalogue, dashboard...)
+      localStorage.setItem("user", JSON.stringify({ ...storedUser, ...data }));
+      setInfo(depuisUtilisateur(data));
       setEditing(false);
-      setFormError("");
       setSaved(true);
     } catch (err) {
       console.error(err);
-      setFormError("Impossible d'enregistrer les informations.");
+      setFormError("Impossible de contacter le serveur.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -847,10 +888,15 @@ export default function ProfileCompetences() {
               {formError && <p className="text-sm text-red-500">{formError}</p>}
 
               <div className="flex items-center gap-2 pt-1">
-                <button onClick={saveInfo} className={BTN_PRIMARY}>
-                  <Save className="h-4 w-4" /> Enregistrer
+                <button
+                  onClick={saveInfo}
+                  disabled={saving}
+                  className={`${BTN_PRIMARY} disabled:opacity-60 disabled:cursor-not-allowed`}
+                >
+                  <Save className="h-4 w-4" />
+                  {saving ? "Enregistrement..." : "Enregistrer"}
                 </button>
-                <button onClick={cancelEdit} className={BTN_GHOST}>
+                <button onClick={cancelEdit} disabled={saving} className={BTN_GHOST}>
                   Annuler
                 </button>
               </div>

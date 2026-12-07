@@ -61,8 +61,12 @@ export default function CourseCatalog() {
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "null");
 
+  // MODIFIÉ : le catalogue affiche les formations du service de l'apprenant
   const loadCourses = () => {
-    fetch(`${API_BASE}/formations`)
+    const url = storedUser
+      ? `${API_BASE}/users/${storedUser.id}/catalogue`
+      : `${API_BASE}/formations`;
+    fetch(url)
       .then((res) => { if (!res.ok) throw new Error("Erreur"); return res.json(); })
       .then((data: Course[]) => { setCourses(data); setLoading(false); })
       .catch((err) => { console.error(err); setError("Impossible de charger les formations."); setLoading(false); });

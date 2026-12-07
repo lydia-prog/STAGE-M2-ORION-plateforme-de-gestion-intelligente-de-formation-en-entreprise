@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -6,7 +7,10 @@ import {
   ClipboardList,
   Award,
   UserCircle,
+  Mail,
 } from "lucide-react";
+
+const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
 
 const navItems = [
   { to: "/dashboard", label: "Tableau de bord", icon: LayoutDashboard },
@@ -14,12 +18,43 @@ const navItems = [
   { to: "/demandes-inscription", label: "Demandes d'inscription", icon: ClipboardList },
   { to: "/evaluations", label: "Mes Évaluations", icon: ClipboardCheck },
   { to: "/certifications", label: "Mes Certifications", icon: Award },
+  { to: "/boite-mail", label: "Boîte mail", icon: Mail },
   { to: "/profile", label: "Mon Profil & Compétences", icon: UserCircle },
 ];
 
 export default function Sidebar() {
   const location = useLocation();
   const isActive = (path) => location.pathname === path;
+  const [nonLus, setNonLus] = useState(0);
+
+  // Nombre d'e-mails non lus (mis à jour toutes les 30 s et à chaque lecture)
+  useEffect(() => {
+    let storedUser: any = null;
+    try {
+      storedUser = JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      storedUser = null;
+    }
+    if (!storedUser) return;
+
+    const charger = () => {
+      fetch(`${API_BASE}/users/${storedUser.id}/emails/non-lus/count`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) setNonLus(data.count);
+        })
+        .catch(() => {});
+    };
+
+    charger();
+    const timer = setInterval(charger, 30000);
+    window.addEventListener("emails-maj", charger);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("emails-maj", charger);
+    };
+  }, [location.pathname]);
 
   return (
     <aside className="w-64 bg-gradient-to-b from-white to-slate-50 text-slate-600 min-h-[calc(100vh-4rem)] flex flex-col justify-between border-r border-slate-200">
@@ -58,6 +93,11 @@ export default function Sidebar() {
                   }`}
                 />
                 <span>{label}</span>
+                {to === "/boite-mail" && nonLus > 0 && (
+                  <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold flex items-center justify-center">
+                    {nonLus}
+                  </span>
+                )}
               </Link>
             );
           })}

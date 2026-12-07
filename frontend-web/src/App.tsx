@@ -18,6 +18,7 @@ import Evaluations from "./pages/apprenant/Evaluations";
 import PasserEvaluation from "./pages/apprenant/PasserEvaluation";
 import Certifications from "./pages/apprenant/Certifications";
 import ProfileCompetences from "./pages/apprenant/ProfileCompetences";
+import BoiteMail from "./pages/apprenant/BoiteMail";
 
 // Espace Admin (Pages)
 import DashboardAdmin from "./pages/admin/AdminDashboard";
@@ -72,6 +73,7 @@ function App() {
           <Route path="/evaluations" element={<Evaluations />} />
           <Route path="/evaluations/:id/passer" element={<PasserEvaluation />} />
           <Route path="/certifications" element={<Certifications />} />
+          <Route path="/boite-mail" element={<BoiteMail />} />
           <Route path="/profile" element={<ProfileCompetences />} />
         </Route>
 
@@ -95,6 +97,7 @@ function App() {
           <Route path="evaluations" element={<HrEvaluationsPage />} />
           <Route path="certifications" element={<HrCertificationsPage />} />
           <Route path="reports" element={<ReportsPage />} />
+          <Route path="mail" element={<BoiteMail espace="rh" />} />
         </Route>
         <Route path="/RH/dashboard" element={<Navigate to="/hr" replace />} />
 
