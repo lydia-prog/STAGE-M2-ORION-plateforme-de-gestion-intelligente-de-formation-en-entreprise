@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  BookOpen, Award, TrendingUp, ArrowRight, GraduationCap, Calendar,
+  BookOpen, Award, TrendingUp, ArrowRight, GraduationCap, Calendar, Sparkles, Clock,
 } from "lucide-react";
 
 const API_BASE = import.meta.env.VITE_API_URL || "http://127.0.0.1:8000";
@@ -11,6 +11,7 @@ export default function DashboardApprenant() {
   const [inscriptions, setInscriptions] = useState([]);
   const [certifications, setCertifications] = useState([]);
   const [formations, setFormations] = useState([]);
+  const [recommandations, setRecommandations] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const storedUser = JSON.parse(localStorage.getItem("user") || "null");
@@ -22,11 +23,13 @@ export default function DashboardApprenant() {
       fetch(`${API_BASE}/users/${storedUser.id}/inscriptions`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       fetch(`${API_BASE}/users/${storedUser.id}/certifications`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
       fetch(`${API_BASE}/formations`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
+      fetch(`${API_BASE}/users/${storedUser.id}/recommandations`).then((r) => (r.ok ? r.json() : [])).catch(() => []),
     ])
-      .then(([inscriptionsData, certificationsData, formationsData]) => {
+      .then(([inscriptionsData, certificationsData, formationsData, recommandationsData]) => {
         setInscriptions(inscriptionsData);
         setCertifications(certificationsData);
         setFormations(formationsData);
+        setRecommandations(Array.isArray(recommandationsData) ? recommandationsData.slice(0, 3) : []);
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -126,6 +129,54 @@ export default function DashboardApprenant() {
           gradient="from-purple-500 to-pink-600"
           ring="ring-purple-100"
         />
+      </div>
+
+      {/* ==================== FORMATIONS RECOMMANDÉES ==================== */}
+      <div className="rounded-[1.75rem] bg-white shadow-md border border-slate-100 p-6 md:p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2.5 rounded-2xl bg-gradient-to-br from-purple-500 to-pink-600 text-white shadow-md">
+            <Sparkles className="h-5 w-5" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-slate-800">Formations recommandées pour vous</h2>
+            <p className="text-xs text-slate-400">Suggestions basées sur votre historique d'inscription</p>
+          </div>
+        </div>
+
+        {recommandations.length === 0 ? (
+          <p className="text-sm text-slate-500">
+            Aucune recommandation pour le moment. Inscrivez-vous à une formation pour recevoir des suggestions.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {recommandations.map((f: any) => (
+              <div
+                key={f.id_formation}
+                className="rounded-2xl border border-slate-100 bg-slate-50 hover:bg-white hover:shadow-md transition p-5 flex flex-col"
+              >
+                <h3 className="text-sm font-bold text-slate-800 leading-snug">{f.titre}</h3>
+                {f.description && (
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed line-clamp-3">
+                    {f.description}
+                  </p>
+                )}
+                <div className="mt-auto pt-4 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                    <Clock className="h-3.5 w-3.5" />
+                    {f.duree} h
+                  </span>
+                  <button
+                    onClick={() => navigate("/formations")}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                  >
+                    Voir
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ==================== RÉPARTITION ==================== */}
